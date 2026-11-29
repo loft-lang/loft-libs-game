@@ -10,6 +10,7 @@ categories  = ["game", "audio"]
 # `audio::load`, so a caller's clips change and this release is no drop-in for 0.1.
 api_compatible_with  = "0.2.0"   # oldest own release this is a drop-in for
 data_compatible_with = "0.1.0"   # oldest own release whose stored data this reads
+width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
 
 [library]
 entry = "src/audio_bus.loft"

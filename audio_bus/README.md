@@ -95,13 +95,13 @@ none, so a suite that needed one would gate nothing.
 
 ## Targets
 
-Everything here is pure loft over the `audio` library, so it runs wherever `audio`
-does: the interpreter, `--native`, the C backend (32-bit RISC-V and x86 included) and a
-Tanmatsu.  The suite reads the mix itself back through `audio::render`, so what a bus
-does is measured as heard.
+Everything here is pure loft over the `audio` library, so it runs with identical
+behaviour across every target `audio` supports: the interpreter, `--native` (x86-64,
+32-bit x86 and 32-bit RISC-V included), `--native-wasm`, `--html`, and a Tanmatsu
+(`--width 32`).  The suite reads the mix itself back through `audio::render`, so what
+a bus does is measured as heard.
 
-Needs `audio` 0.2.0 or later.  0.1 played through `graphics`; from 0.2 a clip comes from
-`audio::load`, so a program's clip handles change with it.
+Clips come from `audio::load` or `audio::load_samples` (`audio >= 0.2.0`).
 
 A worked walk through the tree, the duck and what silence means is the guide,
 [`docs/01-getting-started.loft`](docs/01-getting-started.loft).

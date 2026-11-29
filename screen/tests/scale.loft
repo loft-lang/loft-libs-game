@@ -11,7 +11,8 @@ const G = 2016;
 const B = 31;
 const W = 65535;
 
-fn main() {
+// @SCR-001 — open an off-screen scaled buffer, show a 2x2 RGB565 frame, and read back its 3x3 blocks.
+fn test_scaled_frame_and_bounds() {
   assert(screen::open(2, 2, 3, "test", true), "off-screen opens anywhere");
   assert(screen::width() == 6 && screen::height() == 6, "6x6");
   frame: vector<i32> = [R as i32, G as i32, B as i32, W as i32];

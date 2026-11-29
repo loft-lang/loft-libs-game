@@ -17,7 +17,7 @@ scaled up by a whole number on whatever this machine has, with one API:
 | a desktop with X11 (Linux, the BSDs) | a window, `width * scale` by `height * scale` | the window's (`keys()`) |
 | a Tanmatsu | the display: the frame rotated into the portrait panel, centred | none here: `input::input_tick_device()` reads the keyboard |
 | macOS | a window, `width * scale` by `height * scale` points, the frame magnified by nearest neighbour where the display has more pixels | the window's (`keys()`) |
-| a browser page (`--native-c --html`) | the page's canvas, the frame scaled by the GPU | the page's (`keys()`) |
+| a browser page (`--html`) | the page's canvas, the frame scaled by the GPU | the page's (`keys()`) |
 | Windows, a WASI module | not yet: `open` answers false | |
 
 ```loft
@@ -50,10 +50,13 @@ it does not: one program, asking what the machine has, never which machine it is
 
 | Function | |
 |---|---|
-| `open(width, height, scale = 1, title = "loft", offscreen = false) -> boolean` | false where there is no screen; `offscreen` keeps only the scaled image, for tests |
+| `open(width, height, scale = 1, title = "loft", offscreen = false, fill = false) -> boolean` | false where there is no screen; `offscreen` keeps only the scaled image, for tests; `fill` fills the display or browser window (read `width()` and `height()` each frame) |
 | `show(pixels: vector<i32>, width, height)` | RGB565 values, row by row, as `tiles::pixels` answers |
 | `poll(wait_ms = 0) -> boolean` | take the window's events, waiting up to `wait_ms`; false once closed |
 | `has_keys() -> boolean`, `keys() -> vector<boolean>` | the window's keys by graphics' key codes (`KEY_W` = 119, `KEY_UP` = 128, ...), the form `input_tick_from_state` takes |
+| `has_pointer() -> boolean`, `pointer() -> (integer, integer)` | whether this screen has a mouse or touch pointer, and its `(x, y)` in screen pixels (`width()` x `height()`) |
+| `buttons() -> integer`, `wheel() -> integer` | held pointer buttons (`1` left, `2` right, `4` middle, summed) and wheel notches since the last call (up is positive) |
+| `typed() -> text` | text typed since the last call, with keyboard layout and shift applied |
 | `shown(x, y) -> integer`, `width()`, `height()` | what the screen shows at a pixel (-1 outside), and its size |
 | `program_keys()` | whether `keys()` reads the program's keys whichever of its windows is in front (macOS), or only this window's (X11) |
 | `close()` | |

@@ -24,13 +24,14 @@ fn clip(samples: const vector<single>) -> integer {
   audio::load_samples(samples, 8000) ?? 0
 }
 
-fn main() {
+fn test_init_sets_rate() {
   audio::init(8000);
   assert(audio::rate() == 8000, "the output rate");
 }
 
 // Hard left (pan -1): the left gain is cos 0 = 1, the right sin 0 = 0.  The clip ends after
 // four frames and the voice with it.
+// @AUD-001 — play a clip panned hard left and read the interleaved stereo mix from render.
 fn test_hard_left() {
   audio::init(8000);
   c = clip([0.5f, -0.25f, 1.0f, 0.0f]);

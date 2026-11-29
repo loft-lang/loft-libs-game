@@ -5,11 +5,12 @@
 //
 // The engine (c/audio_engine.c) holds the clips and the playing voices and RENDERS: `render`
 // answers the next stereo frames of the mix as 16-bit samples.  A platform's OUTPUT asks the
-// engine for frames on its own thread (c/audio_out.c): `start()` opens it — the system's sound
-// device on a desktop (miniaudio), the I2S stream on a Tanmatsu — and from then on every voice
-// is heard.  Without `start`, `render` is the way out, so every rule below is checkable on a
-// machine with no sound device.  The calls are `graphics`' audio calls (`audio_play(clip, volume, looping, pan,
-// start)` and the rest), so a program written against those moves over unchanged.
+// engine for frames on its own thread or callback (c/audio_out.c): `start()` opens it — the
+// system's sound device on a desktop (miniaudio), Web Audio in a `--html` page, or the I2S
+// stream on a Tanmatsu — and from then on every voice is heard.  Without `start`, `render` is
+// the way out, so every rule below is checkable on a machine with no sound device.  The calls
+// (`audio::load`, `audio::play(clip, volume, looping, pan, start)` and the rest) match
+// `graphics`' `audio_*` signatures without the `audio_` prefix.
 //
 // The mix, per output frame: each voice reads its clip with linear interpolation, resampled
 // from the clip's rate to the output rate; its volume scales it and its pan places it by Web
@@ -82,8 +83,8 @@ pub fn rate() -> integer {
   ae_rate()
 }
 
-/// Does this build decode OGG Vorbis?  Every target but the freestanding wasm build (the Rust
-/// writer's page) does.
+/// Does this build decode OGG Vorbis?  True across all shipped targets (interpreter, `--native`,
+/// `--native-wasm`, `--html`, and Tanmatsu).
 pub fn has_vorbis() -> boolean {
   ae_vorbis() != 0
 }
@@ -114,15 +115,17 @@ pub fn unload(clip: integer) {
   ae_unload(clip);
 }
 
-/// A clip's length in frames, its rate and its channel count (1 or 2); 0 for no clip.
+/// A clip's length in frames, or 0 for no clip.
 pub fn clip_frames(clip: integer) -> integer {
   ae_clip_frames(clip)
 }
 
+/// A clip's sample rate in Hz, or 0 for no clip.
 pub fn clip_rate(clip: integer) -> integer {
   ae_clip_rate(clip)
 }
 
+/// A clip's channel count (1 for mono, 2 for stereo), or 0 for no clip.
 pub fn clip_channels(clip: integer) -> integer {
   ae_clip_channels(clip)
 }
@@ -130,6 +133,7 @@ pub fn clip_channels(clip: integer) -> integer {
 /// Play a clip: `volume` 0.0-1.0, `looping` repeats it until it is stopped, `pan` places it
 /// from -1 (left) through 0 (centre) to 1 (right), `start` begins that many seconds in.
 /// Answers the voice, or null when the clip is unknown or every voice is busy (64 play at once).
+// Example: @AUD-001
 pub fn play(clip: integer, volume: float, looping: boolean = false, pan: float = 0.0,
             start: float = 0.0) -> integer? {
   l = if looping { 1.0 } else { 0.0 };
@@ -176,6 +180,7 @@ pub fn seek(voice: integer, seconds: float) -> boolean {
 /// The next `frames` frames of the mix: 2 * frames samples, left and right interleaved, each
 /// a 16-bit value (-32767 to 32767).  Advances every voice; a voice that reaches the end of a
 /// clip it does not loop ends.
+// Example: @AUD-001
 pub fn render(frames: integer) -> vector<i32> {
   out: vector<i32> = [0 as i32; 2 * frames];
   if frames > 0 { ae_render(out); }
@@ -184,11 +189,13 @@ pub fn render(frames: integer) -> vector<i32> {
 
 // --- Output ---
 
-/// Start the output, so every voice is heard: the system's sound device on a desktop, the
-/// board's I2S stream on a Tanmatsu.  `silent` plays at real-time pace into no device at all,
-/// for a test or a server.  Answers whether it runs: false where this machine has no output
-/// (no sound device, or a browser build), and the engine then only renders.  Starting twice
-/// is starting once.  Set the rate with `init` before this.
+/// Start the output, so every voice is heard: the system's sound device on a desktop, Web Audio
+/// in a `--html` browser page (`start(false)`), or the board's I2S stream on a Tanmatsu.
+/// `silent` (`start(true)`) plays at real-time pace into miniaudio's null device on a desktop,
+/// for a test or a server (desktop-only; `--html` has no silent device).  Answers whether it
+/// runs: false where this machine has no audio output (no sound device, or `--native-wasm`
+/// WASI), and the engine then only renders.  Starting twice is starting once.  Set the rate
+/// with `init` before this.
 pub fn start(silent: boolean = false) -> boolean {
   ae_out_open(if silent { 1 } else { 0 }) != 0
 }
