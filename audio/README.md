@@ -6,11 +6,14 @@ SPDX-License-Identifier: LGPL-3.0-or-later
 # audio — clips, voices and one mix
 
 The engine every target shares: clips loaded from WAV or OGG Vorbis, up to 64 voices with
-volume, looping, pan, start offset and seek, and one mix rendered as 16-bit stereo.  The calls
-are `graphics`' audio calls, so a program written against those moves over unchanged.
+volume, looping, pan, start offset and seek, and one mix rendered as 16-bit stereo.  Each call
+(`audio::load`, `audio::play`, `audio::stop`, `audio::set_volume`, `audio::set_pan`,
+`audio::seek`) takes the same arguments as its `graphics` `audio_*` counterpart, without the
+`audio_` prefix.
 
 `audio::start()` plays the mix: the system's sound device on a desktop (miniaudio: ALSA,
-PulseAudio, CoreAudio, WASAPI), the board's I2S stream on a Tanmatsu.  Without it,
+PulseAudio, CoreAudio, WASAPI), Web Audio in a `--html` page, or the board's I2S stream on a
+Tanmatsu.  Without it,
 `audio::render(frames)` answers the next frames of the mix, which is what lets every rule here be
 tested on a machine with no sound device.  The output runs on its own thread, and every call
 here is safe to make while it plays.
@@ -53,12 +56,12 @@ on every target.
 | interpreter, `--native` | ✓ render suite, and the output played through miniaudio's null device |
 | C backend (`--native-c`) | ✓ both suites match the interpreter on x86-64, 32-bit x86 and 32-bit RISC-V (under qemu) |
 | Tanmatsu (ESP-IDF) | the I2S output task, type-checked against the board's BSP headers; not yet run on the device |
-| `--html` | the page plays the mix through Web Audio, which pulls it between the program's frames; a browser starts sound only after a key or a click, and the page resumes it then. OGG Vorbis does not load there (`has_vorbis()` is false) |
-| `--native-wasm` | the engine builds for wasm32 with no output (`start()` is false); OGG Vorbis does not load there |
+| `--html` | the page plays the mix through Web Audio, which pulls it between the program's frames; a browser starts sound only after a key or a click, and the page resumes it then; WAV and OGG Vorbis clips load (`has_vorbis()` is `true`) |
+| `--native-wasm` | the engine builds for wasm32 (WAV and OGG Vorbis clips load, `has_vorbis()` is `true`, and `render` mixes them) with no audio output (`start()` is `false`) |
 
 ## Provenance
 
-miniaudio 0.11.21 (David Reid, public domain or MIT-0) is vendored unmodified in
+miniaudio 0.11.26 (David Reid, public domain or MIT-0) is vendored unmodified in
 `c/vendor/miniaudio`; `VENDOR.md` there names its hash.  Only its device layer is compiled.
 
 

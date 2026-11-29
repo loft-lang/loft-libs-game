@@ -6,7 +6,6 @@ repository = "loft-libs-game"
 description = "A small frame on the machine's screen, scaled up, with the keys of its window — one API on a desktop and a device"
 categories  = ["game", "graphics"]
 
-# ⚠ FIRST release, so both floors are this release itself.
 api_compatible_with  = "0.1.0"   # oldest own release this is a drop-in for
 data_compatible_with = "0.1.0"   # oldest own release whose stored data this reads
 

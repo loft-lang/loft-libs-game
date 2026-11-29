@@ -47,6 +47,7 @@ fn test_a_voice_is_its_own_level_times_its_bus() {
   assert(!audio_bus::attach(m, 3, "voices", 1.0), "and a bus nobody declared takes none");
 }
 
+// @BUS-001 — ducking and lifting a thousand times restores the exact level without drift.
 fn test_a_duck_restores_exactly() {
   // The one thing this package exists to get right.  0.35 is chosen because
   // dividing the gain back out is EXACTLY where the drift would be visible:
@@ -138,10 +139,10 @@ fn test_a_cycle_answers_silence_rather_than_hanging() {
 }
 
 fn test_playing_without_a_device_attaches_nothing() {
-  // `audio_load` needs an output stream, and CI has none — so this is the path
-  // every machine that gates this package takes.  The claim is that a sound
-  // which never started leaves no voice behind: a mixer whose list fills up with
-  // handles that are not playing reports a scene as noisy when it is silent.
+  // When `audio::load` answers null (here, a missing file, so `clip` is 0), `play`
+  // starts no voice and answers -1.  A sound that never started leaves no voice
+  // behind: a mixer whose list fills up with handles that are not playing would
+  // report a scene as noisy when it is silent.
   m = a_mixer();
   clip = audio::load("no-such-file.wav") ?? 0;
   sink = audio_bus::play(m, "music", clip, 1.0);

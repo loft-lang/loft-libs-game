@@ -16,7 +16,7 @@ entry = "src/audio.loft"
 
 # The engine is C99 the package ships and loft builds itself with `cc` (and `clang` for the two
 # wasm targets): `c/audio_engine.c`, with OGG Vorbis by the vendored stb_vorbis
-# (`c/vendor/stb_vorbis`, public domain / MIT) on every target but wasm.  Bound by the `#c`
+# (`c/vendor/stb_vorbis`, public domain / MIT) across every target.  Bound by the `#c`
 # declarations in src/audio.loft.  No Rust crate, no rustc, no wasm bridge.
 [c]
 shim = "c/audio_engine.c"
@@ -32,7 +32,7 @@ digest     = "sha256:effa2867cf3c10ca28ad3c2beebbef5d1546ba073c14ca95dff01e8cc9e
 advisories = ["nvd:miniaudio", "osv:commit", "github:mackron/miniaudio"]
 
 [thirdparty.miniaudio.reviewed]
-CVE-2021-34184 = "not-reached: the VFS (ma_default_vfs_close__stdio) is compiled in but nothing calls it — its public entry points have no caller in the build and audio_out.c uses only the device and mutex API; our 0.11.21 close is a single fclose"
+CVE-2021-34184 = "not-reached: the VFS (ma_default_vfs_close__stdio) is compiled in but nothing calls it — its public entry points have no caller in the build and audio_out.c uses only the device and mutex API; our 0.11.26 close is a single fclose"
 CVE-2021-34185 = "not-reached: dr_wav is compiled out (MA_NO_DECODING, MA_NO_ENCODING); drwav_bytes_to_u32 is absent from the preprocessed build"
 CVE-2024-41147 = "not-reached: dr_flac is compiled out (MA_NO_DECODING); ma_dr_flac__decode_samples__lpc is absent from the preprocessed build"
 CVE-2026-32837 = "not-reached: the WAV BEXT parser is dr_wav, compiled out (MA_NO_DECODING); no bext or codingHistory code in the preprocessed build"

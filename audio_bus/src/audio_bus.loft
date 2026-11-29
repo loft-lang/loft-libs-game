@@ -187,6 +187,7 @@ pub fn volume(m: const Mixer, name: text) -> float {
 /// to: a duck inside a duck must not make the first one's restore a guess.
 ///
 /// Answers false for a bus that does not exist.
+// Example: @BUS-001
 pub fn duck(m: Mixer, name: text, to: float) -> boolean {
   dk_b = m.buses[name];
   if dk_b == null { return false }
@@ -201,6 +202,7 @@ pub fn duck(m: Mixer, name: text, to: float) -> boolean {
 /// Answers false for a bus that does not exist or is not ducked — the second is
 /// worth an answer rather than a shrug, because an unduck that finds nothing to
 /// lift means a duck and its lift have come apart somewhere.
+// Example: @BUS-001
 pub fn unduck(m: Mixer, name: text) -> boolean {
   ud_b = m.buses[name];
   if ud_b == null { return false }
