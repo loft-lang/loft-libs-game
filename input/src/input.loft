@@ -3,12 +3,6 @@
 //
 // input — abstract input state + key bindings for loft games.
 //
-// (This library was parked from 2026-06-01 to 2026-06-04 on two loft
-// compiler bugs — a cross-package constructor landing in CONST_STORE
-// (loft#248) and a nested `&self` method call whose writes did not
-// persist on the interpreter (loft#266).  Both are fixed and the test
-// gate is gone; the suite runs on the interpreter and `--native`.)
-//
 // Wraps what a `graphics` window reports (`Window.key_down`,
 // `mouse_x`/`mouse_y`, `mouse_buttons`, and the `Wheel` events of the
 // frame) into:

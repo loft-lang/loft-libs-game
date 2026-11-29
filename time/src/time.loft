@@ -516,22 +516,15 @@ pub operator times(self: Duration, factor: integer) -> Duration { Duration { ms:
 // "" / "datetime" -> YYYY-MM-DD HH:MM · "date" -> YYYY-MM-DD · "time" -> HH:MM
 // "seconds" -> HH:MM:SS · "iso" -> …THH:MM:SSZ · "wday" -> Mon · "month" -> May
 pub operator to_text(self: DateTime, spec: text) -> text {
-    // The if-chain is bound to `r` and returned, NOT left as the tail expression:
-    // a tail `if` inside a format-hook `to_text(self, spec)` mis-selects its branch
-    // on both backends (a loft format-hook bug — repro filed upstream). Binding the
-    // result to a local sidesteps it.
-    // Each branch is wrapped in "{…}" so every arm is an owned text: on native a
-    // bare `text`-returning call whose body is a match of string literals (weekday_name /
-    // month_name → &str) does NOT unify with a String-returning arm (format_* interpolate),
-    // giving rustc E0308. Interpolating each arm normalises them (a second loft bug, filed).
-    r = if spec == "date" { "{format_date(self.ms)}" }
-        else if spec == "time" { "{format_time(self.ms)}" }
-        else if spec == "seconds" || spec == "secs" { "{format_seconds(self.ms)}" }
-        else if spec == "iso" { "{format_iso(self.ms)}" }
-        else if spec == "wday" || spec == "weekday" { "{weekday_name(self.ms)}" }
-        else if spec == "month" { "{month_name(self.ms)}" }
-        else { "{format_datetime(self.ms)}" };
-    r
+    match spec {
+        "date" => format_date(self.ms),
+        "time" => format_time(self.ms),
+        "seconds" | "secs" => format_seconds(self.ms),
+        "iso" => format_iso(self.ms),
+        "wday" | "weekday" => weekday_name(self.ms),
+        "month" => month_name(self.ms),
+        _ => format_datetime(self.ms),
+    }
 }
 // A Duration renders as [-]H:MM:SS (hours may exceed 24).
 pub operator to_text(self: Duration, _spec: text) -> text {

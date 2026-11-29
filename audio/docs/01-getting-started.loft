@@ -1,0 +1,120 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// @NAME: Getting Started
+// @TITLE: Load clips, play voices with volume and pan, and render the stereo mix deterministically.
+//
+// `audio` holds loaded clips and up to 64 playing voices, and mixes them to 16-bit stereo —
+// the same single-precision mix on a desktop, in a browser and on a 32-bit device.  In a game,
+// `audio::start()` opens the machine's sound output so every voice is heard on its own thread;
+// without `start()`, `audio::render(frames)` pulls the exact stereo samples directly from the
+// mixer, which is how tests — and this guide — run on a machine with no audio device.
+//
+// It is the playback engine, not a bus hierarchy: each voice has one volume and one pan.  For
+// grouped sliders (`music`, `sfx`, `steps` under `sfx`) and ducking that restores without
+// rounding drift, put `audio_bus` in front of these voice handles.
+use audio;
+
+fn main() {
+  audio::init(8000);
+  clip = audio::load_samples([0.5f, -0.25f, 1.0f, 0.0f], 8000) ?? 0;
+  voice = audio::play(clip, 1.0, false, -1.0) ?? 0;
+  mix = audio::render(6);
+  println("frames {audio::clip_frames(clip)}, first left {mix[0] ?? 0}, first right {mix[1] ?? 0}");
+  assert(audio::clip_frames(clip) == 4 && audio::rate() == 8000, "4 frames at 8000 Hz");
+  assert((mix[0] ?? 0) == 16384 && (mix[1] ?? 0) == 0, "panned hard left: 0.5 -> 16384, right -> 0");
+  assert((mix[8] ?? -1) == 0 && !audio::playing(voice), "silence past frame 4, and the voice has ended");
+
+  // Every section below is a function, and `main` calls each one: a section nothing calls
+  // still compiles, but its assertions never run.
+  voices_steer_between_renders();
+  looping_and_resampling();
+  centre_pan_and_stale_handles();
+}
+
+// That prints:
+//
+//     frames 4, first left 16384, first right 0
+//
+// ## Voices steer between renders
+//
+// `play` answers a voice handle (`integer?`, null when the clip is unknown or all 64 slots are
+// busy).  While a voice plays — whether pulled by `start()`'s output thread or by `render` —
+// `set_volume`, `set_pan` and `seek` steer it in place.  `render(frames)` answers `2 * frames`
+// interleaved `i32` samples (`left, right, left, right, ...`) in `-32767..32767`, clamping sums
+// that exceed full scale.
+
+fn voices_steer_between_renders() {
+  audio::init(8000);
+  clip = audio::load_samples([0.5f, 0.5f, 0.5f, 0.5f], 8000) ?? 0;
+  v = audio::play(clip, 1.0, false, -1.0) ?? 0;
+  a = audio::render(1);
+  audio::set_volume(v, 0.5);
+  b = audio::render(1);
+  audio::set_pan(v, 1.0);
+  c = audio::render(1);
+  assert((a[0] ?? -1) == 16384 && (a[1] ?? -1) == 0, "full volume on the left");
+  assert((b[0] ?? -1) == 8192 && (b[1] ?? -1) == 0, "halved on the left");
+  assert((c[0] ?? -1) == 0 && (c[1] ?? -1) == 8192, "moved to the right");
+  assert(audio::seek(v, 0.0) && !audio::seek(v, 1.0), "seek inside succeeds; past end of non-looping fails");
+  println("steer   : left 16384 -> half 8192 -> right 8192");
+}
+
+// ## Looping and resampling
+//
+// Passing `looping = true` wraps a clip back to frame 0 when it reaches the end instead of
+// ending the voice.  A clip whose `sample_rate` differs from `audio::rate()` is linearly
+// interpolated to the output rate: a 2-frame clip `[0.0, 1.0]` at 4000 Hz rendered at 8000 Hz
+// steps half a clip frame per output frame (`0, 16384, 32767, 16384, 0`).
+
+fn looping_and_resampling() {
+  audio::init(8000);
+  loop_clip = audio::load_samples([0.25f, -0.25f], 8000) ?? 0;
+  lv = audio::play(loop_clip, 1.0, true, -1.0) ?? 0;
+  looped = audio::render(4);
+  assert((looped[0] ?? 0) == 8192 && (looped[2] ?? 0) == -8192 && (looped[4] ?? 0) == 8192,
+         "wraps seamlessly to frame 0");
+  assert(audio::playing(lv), "looping voice stays live until stopped");
+  audio::stop_all();
+
+  half_rate = audio::load_samples([0.0f, 1.0f], 4000) ?? 0;
+  audio::play(half_rate, 1.0, false, -1.0);
+  upsampled = audio::render(5);
+  assert((upsampled[0] ?? -1) == 0 && (upsampled[2] ?? -1) == 16384 && (upsampled[4] ?? -1) == 32767,
+         "4000 Hz -> 8000 Hz linear ramp");
+  println("resample: 4000 Hz -> 8000 Hz steps 0, 16384, 32767");
+}
+
+// ## Two things that surprise people
+//
+// 1. **Centre pan is equal-power (`cos(pi/4) = 0.7071`), not 1.0.**  A mono clip at `pan = 0.0`
+//    scales both channels by `0.7071` (Web Audio's `StereoPannerNode` law) so total acoustic
+//    power stays constant as a sound pans from side to side.  A `0.25` sample at centre pan is
+//    `5792` on each channel, not `8192`.
+// 2. **Voice handles name one playing, never a slot.**  Once a voice ends or is stopped, calling
+//    `stop` or `set_volume` on its old handle is a safe no-op — even after a new sound reuses
+//    the same underlying mixer slot.
+
+fn centre_pan_and_stale_handles() {
+  audio::init(8000);
+  centre = audio::load_samples([0.25f, 0.75f], 8000) ?? 0;
+  audio::play(centre, 1.0);
+  out = audio::render(2);
+  assert((out[0] ?? 0) == 5792 && (out[1] ?? 0) == 5792, "0.25 * cos(pi/4) * 32767 = 5792 on both sides");
+  assert((out[2] ?? 0) == 17377 && (out[3] ?? 0) == 17377, "0.75 * cos(pi/4) * 32767 = 17377");
+
+  first = audio::play(centre, 1.0) ?? 0;
+  audio::stop(first);
+  second = audio::play(centre, 1.0) ?? 0;
+  assert(first != second, "reused slot receives a fresh handle");
+  audio::stop(first);
+  assert(audio::playing(second), "stopping the finished handle leaves the new voice untouched");
+  audio::stop_all();
+  println("pan/gen : centre 0.25 -> 5792/5792; stale handle leaves new voice live");
+}
+
+// ## Where to go next
+//
+// - In a real game, load WAV or OGG Vorbis assets with `audio::load("sfx/jump.wav")`, call
+//   `audio::init(44100)` then `audio::start()` once at startup, and trigger voices with `play`.
+// - `tests/render.loft` — hand-computed expectations for every panning, clamping, looping,
+//   seeking, WAV and OGG rule.

@@ -4,6 +4,7 @@ version = "0.1.4"
 loft    = ">=2026.10.0"
 repository = "loft-libs-game"
 description = "A fixed simulation step in exact integer time — clock, bank, one-shot timer"
+categories  = ["game", "time"]
 
 api_compatible_with  = "0.1.0"   # oldest own release this is a drop-in for
 data_compatible_with = "0.1.0"   # oldest own release whose stored data this reads
