@@ -1,0 +1,118 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// @NAME: Getting Started
+// @TITLE: Show a small RGB565 frame scaled up by a whole number, and query what the platform provides.
+//
+// `screen` puts a small pixel-art frame (`vector<i32>` of RGB565 values, row by row) onto the
+// machine's display, scaled up by an integer factor so every pixel stays crisp, and reads back
+// the keys and pointer of its window.  One API spans X11, macOS, browser canvas and the
+// Tanmatsu handheld.  Passing `offscreen = true` to `open` runs the exact same scaling and
+// centring into an in-memory buffer, which is how tests — and this guide — run with no display.
+//
+// It does not draw sprites, tiles or text: compose your RGB565 frame in `tiles` (whose
+// `tiles::pixels` matches `screen::show` directly), or reach for `graphics` when you want a
+// full-resolution RGBA window or 3D GPU pipeline.  And for named actions, axes and single-tick
+// press edges over `screen::keys()`, pair it with `input`.
+use screen;
+
+const RED   = 63488;   // 31 << 11
+const GREEN = 2016;    // 63 << 5
+const BLUE  = 31;      // 31
+const WHITE = 65535;   // (31 << 11) | (63 << 5) | 31
+
+fn main() {
+  ok = screen::open(2, 2, 3, "demo", true);
+  frame: vector<i32> = [RED as i32, GREEN as i32, BLUE as i32, WHITE as i32];
+  screen::show(frame, 2, 2);
+  println("screen {screen::width()}x{screen::height()}, top-left {screen::shown(0, 0)}, bottom-right {screen::shown(5, 5)}");
+  assert(ok && screen::width() == 6 && screen::height() == 6, "2x2 at scale 3 opens a 6x6 screen");
+  assert(screen::shown(0, 0) == RED && screen::shown(5, 5) == WHITE, "corners match the scaled 2x2 frame");
+  screen::close();
+
+  // Every section below is a function, and `main` calls each one: a section nothing calls
+  // still compiles, but its assertions never run.
+  integer_blocks_and_bounds();
+  smaller_frames_and_short_buffers();
+  rgb565_and_platform_keys();
+}
+
+// That prints:
+//
+//     screen 6x6, top-left 63488, bottom-right 65535
+//
+// ## Integer blocks and bounds
+//
+// At `scale = 3`, each pixel of the `2 x 2` source frame fills an exact `3 x 3` block on the
+// `6 x 6` screen.  `shown(x, y)` reads back the RGB565 integer at screen pixel `(x, y)` and
+// answers `-1` anywhere outside `0..width()` by `0..height()` — or once `close()` has shut the
+// screen down.
+
+fn integer_blocks_and_bounds() {
+  assert(screen::open(2, 2, 3, "blocks", true), "off-screen opens");
+  frame: vector<i32> = [RED as i32, GREEN as i32, BLUE as i32, WHITE as i32];
+  screen::show(frame, 2, 2);
+  assert(screen::shown(0, 0) == RED && screen::shown(2, 2) == RED, "top-left 3x3 block is red");
+  assert(screen::shown(3, 0) == GREEN && screen::shown(5, 2) == GREEN, "top-right 3x3 block is green");
+  assert(screen::shown(0, 3) == BLUE && screen::shown(2, 5) == BLUE, "bottom-left 3x3 block is blue");
+  assert(screen::shown(6, 0) == -1 && screen::shown(-1, 0) == -1, "out-of-bounds reads -1");
+  assert(screen::poll(0), "an open screen polls true until closed");
+  screen::close();
+  assert(screen::shown(0, 0) == -1, "closed screen shows nothing");
+  println("blocks  : 2x2 at scale 3 fills 3x3 blocks; outside is -1");
+}
+
+// ## Smaller frames and short buffers
+//
+// If `show` is given a smaller frame than `open` sized the screen for, `screen` scales it by
+// the largest whole factor that fits and centres it with black (`0`) borders.  If the pixel
+// vector is shorter than `width * height`, `show` draws nothing rather than reading past the
+// buffer.
+
+fn smaller_frames_and_short_buffers() {
+  assert(screen::open(2, 2, 2, "centre", true), "4x4 screen");
+  dot: vector<i32> = [WHITE as i32];
+  screen::show(dot, 1, 1);
+  assert(screen::shown(0, 0) == 0 && screen::shown(3, 3) == 0, "black border around the centred frame");
+  assert(screen::shown(1, 1) == WHITE && screen::shown(2, 2) == WHITE, "1x1 at scale 2 sits at (1..2, 1..2)");
+
+  // Re-open clean and feed a buffer shorter than 2 * 2: nothing is drawn.
+  assert(screen::open(2, 2, 1, "short", true), "re-open replaces the previous screen");
+  short_buf: vector<i32> = [RED as i32];
+  screen::show(short_buf, 2, 2);
+  assert(screen::shown(0, 0) == 0, "short buffer is ignored safely");
+  screen::close();
+  println("centre  : 1x1 on 4x4 lands at (1..2, 1..2); short buffers draw nothing");
+}
+
+// ## Two things that surprise people
+//
+// 1. **Pixels are 16-bit RGB565 (`0..65535`), not 24-bit `0xRRGGBB`.**  Red is `31 << 11`
+//    (`63488`), green is `63 << 5` (`2016`), and blue is `31` — matching `tiles::pixels` and
+//    embedded SPI/DSI panels directly without a per-frame format conversion.
+// 2. **Not every screen owns a keyboard.**  A desktop window or browser canvas answers
+//    `has_keys() == true` and populates the 256-flag vector `keys()` (indexed by `graphics` key
+//    codes, ready for `input::input_tick_from_state`).  A handheld panel (Tanmatsu) or an
+//    off-screen buffer answers `has_keys() == false`, and a game reads hardware keys through
+//    `input::input_tick_device()` instead — check `has_keys()`, never the OS.
+
+fn rgb565_and_platform_keys() {
+  r5 = 31;
+  g6 = 63;
+  b5 = 31;
+  packed = (r5 << 11) | (g6 << 5) | b5;
+  assert(packed == WHITE, "5 red + 6 green + 5 blue bits = 65535");
+
+  assert(screen::open(4, 4, 1, "keys", true), "off-screen opens");
+  held = screen::keys();
+  assert(!screen::has_keys() && !screen::has_pointer(), "off-screen has neither window keys nor pointer");
+  assert(len(held) == 256 && !(held[32] ?? true), "keys() always answers 256 booleans, all false here");
+  screen::close();
+  println("keys    : RGB565 white={packed}; off-screen has_keys={screen::has_keys()}, len(keys)={len(held)}");
+}
+
+// ## Where to go next
+//
+// - In a game loop, drop the `offscreen` argument (`if !screen::open(208, 160, 4, "my game") { return; }`),
+//   branch once on `screen::has_keys()` to pick `screen::keys()` vs `input::device_open()`, and
+//   pump `while screen::poll(15) { ... screen::show(pixels, 208, 160); }`.
+// - `tests/scale.loft` — compact scaling, centring and bounds assertions.
