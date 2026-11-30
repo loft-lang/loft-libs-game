@@ -41,9 +41,9 @@ s = "{d1:date}";   // 2026-07-08   ·  "{d1:iso}" · "{d1:time}" · "{d1}" · "{
 - **Read (methods)**: `year month day hour minute second weekday iso_year
   iso_week weekday_name month_name to_millis`.
 - **Operators**: `< <= > >= == !=`; `dt - dt -> Duration`; `dt + Duration ->
-  DateTime`; `dt - Duration -> DateTime` (also `dt.minus(Duration)`).
+  DateTime`; `dt - Duration -> DateTime`.
 - **Duration**: `milliseconds seconds minutes hours days weeks`; `+ - *`,
-  comparisons, `-span` (also `span.negate()`), `total_millis/seconds/minutes/hours/days`.
+  comparisons, `-span`, `total_millis/seconds/minutes/hours/days`.
 - **Format**: `{dt}` `{dt:date}` `{dt:time}` `{dt:seconds}` `{dt:iso}`
   `{dt:wday}` `{dt:month}` · `{dur}` → `[-]H:MM:SS`.
 - **Nullability**: a `value struct` has no null, so a fallible parse cannot
