@@ -166,7 +166,7 @@ fn reapply(m: Mixer) {
 /// negative gain inverts a waveform rather than quietening it, which is not what
 /// any caller of a volume control means.
 pub fn set_volume(m: Mixer, name: text, volume: float) -> boolean {
-  sv_b = m.buses[name];
+  sv_b = &m.buses[name];
   if sv_b == null { return false }
   sv_b.bs_volume = if volume < 0.0 { 0.0 } else { volume };
   reapply(m);
@@ -189,7 +189,7 @@ pub fn volume(m: const Mixer, name: text) -> float {
 /// Answers false for a bus that does not exist.
 // Example: @BUS-001
 pub fn duck(m: Mixer, name: text, to: float) -> boolean {
-  dk_b = m.buses[name];
+  dk_b = &m.buses[name];
   if dk_b == null { return false }
   if dk_b.bs_before < 0.0 { dk_b.bs_before = dk_b.bs_volume; }
   dk_b.bs_volume = if to < 0.0 { 0.0 } else { to };
@@ -204,7 +204,7 @@ pub fn duck(m: Mixer, name: text, to: float) -> boolean {
 /// lift means a duck and its lift have come apart somewhere.
 // Example: @BUS-001
 pub fn unduck(m: Mixer, name: text) -> boolean {
-  ud_b = m.buses[name];
+  ud_b = &m.buses[name];
   if ud_b == null { return false }
   if ud_b.bs_before < 0.0 { return false }
   ud_b.bs_volume = ud_b.bs_before;

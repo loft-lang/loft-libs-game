@@ -1,6 +1,6 @@
 [package]
 name    = "input"
-version = "0.3.2"
+version = "0.3.3"
 loft    = ">=2026.10.0"
 api_compatible_with  = "0.3.1"   # DECLARED BREAK: graphics' `Canvas`/`Glyph` (0.12) and `Window`
 data_compatible_with = "0.3.2"   # (0.14.1) reshape through the dependency; own API is unchanged.
@@ -17,4 +17,4 @@ entry = "src/input.loft"
 shim = "c/keys.c"
 
 [dependencies]
-graphics = ">=0.14.4"
+graphics = ">=0.14.6"
