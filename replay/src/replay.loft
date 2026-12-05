@@ -1,0 +1,394 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// replay — a play session's input on a tape, with its timing, played back frame for frame.
+//
+// A game reads its input once a frame: which keys are down, where the pointer is, which mouse
+// buttons are held, how far the wheel turned, what was typed — and how long the frame took.  A
+// `Recorder` writes each frame's input to a tape; a `Player` reads the tape back and answers the
+// same frames in the same order.  A game that takes its frame time from the tape while it
+// replays, as it took it from its clock while it recorded, plays the session again exactly: an
+// action scene — a fight, a chase, a jump timed to the frame — comes out the same however fast
+// the replaying machine is, because every step of the simulation sees the time and the input it
+// saw the first time.
+//
+// The tape is text, one line a frame, so it can be read, compared, cut and written by hand:
+//
+//     replay 1
+//     note place "orbury"
+//     16667 +119 p 320 200
+//     16702
+//     16650 -119 +32 b 1 w -1 t "a b"
+//
+// A frame's line starts with how long the frame took, in microseconds; then what changed since
+// the frame before it: `+K` key K went down, `-K` it went up, `p X Y` the pointer moved (-1 -1:
+// off the window), `b N` the buttons held changed.  The wheel's turn (`w N`) and the text typed
+// (`t "…"`, a JSON string, last on the line) are that frame's alone.  A `note` is the caller's:
+// what the session started from (a place, a seed), read back by name.  A line starting with `#`
+// is a comment.
+//
+// What a tape holds is what the game read: a key pressed and let go between two frames was never
+// seen by the game, and is not on the tape.  The library reads no device and no clock — the
+// caller hands each frame in and takes each frame out — so it runs wherever the game does.
+
+/// The key codes a frame holds: 0 to 255, as `graphics`, `screen` and `input` number them.
+pub const TAPE_KEYS = 256;
+
+/// The version of the tape this library writes, and the newest it reads.
+pub const TAPE_VERSION = 1;
+
+/// One frame's input: how long the frame took (`fr_dt`, in microseconds), the keys down
+/// (`fr_keys`, by key code; a code past its end is up), where the pointer is (`fr_px`, `fr_py`;
+/// -1 off the window), the mouse buttons held (a bitmask), the wheel's turn in this frame and
+/// the text typed in it.
+pub struct Frame {
+  pub fr_dt: integer,
+  pub fr_keys: vector<boolean>,
+  pub fr_px: integer = -1,
+  pub fr_py: integer = -1,
+  pub fr_buttons: integer = 0,
+  pub fr_wheel: integer = 0,
+  pub fr_typed: text = ""
+}
+
+/// A frame of `dt` microseconds with nothing pressed, the pointer off the window.
+/// Example: @RPL-001
+pub fn frame_new(dt: integer = 0) -> Frame {
+  Frame { fr_dt: dt, fr_keys: [for _ in 0..TAPE_KEYS { false }] }
+}
+
+/// Whether key `code` is down in the frame.
+/// Example: @RPL-001
+pub fn key_down(self: const Frame, code: integer) -> boolean {
+  if code < 0 { return false; }
+  self.fr_keys[code] ?? false
+}
+
+/// A recorder: the tape so far, kept whole and, where it was asked to (`recorder_to`), written
+/// to a file line by line as each frame comes, so a session that ends badly keeps its tape.
+pub struct Recorder {
+  rc_to_file: boolean,
+  rc_out: File,
+  rc_lines: vector<text>,
+  rc_keys: vector<boolean>,
+  rc_px: integer,
+  rc_py: integer,
+  rc_buttons: integer,
+  rc_frames: integer,
+  rc_elapsed: i64,
+  /// Empty while everything went on the tape; else what did not.
+  pub rc_why: text
+}
+
+/// A recorder that keeps its tape in memory (`tape`).
+/// Example: @RPL-001
+pub fn recorder_new() -> Recorder {
+  rc = Recorder { rc_to_file: false, rc_out: file("replay.tape"), rc_lines: [], rc_keys: [for _ in 0..TAPE_KEYS { false }],
+                  rc_px: -1, rc_py: -1, rc_buttons: 0, rc_frames: 0, rc_elapsed: 0l, rc_why: "" };
+  rc.rc_lines += ["replay {TAPE_VERSION}"];
+  rc
+}
+
+/// A recorder that also writes its tape to the file at `path` as it goes.  Where the file cannot
+/// be written, `rc_why` says so and the tape is kept in memory alone.
+/// Example: @RPL-006
+pub fn recorder_to(path: text) -> Recorder {
+  rc = recorder_new();
+  rc.rc_out = file(path);
+  rc.rc_to_file = true;
+  if !rc.rc_out.write("replay {TAPE_VERSION}\n").ok() {
+    rc.rc_to_file = false;
+    rc.rc_why = "the tape could not be written to {path}";
+  }
+  rc
+}
+
+// A line onto the tape, and into its file where there is one.
+fn put(self: Recorder, line: text) {
+  self.rc_lines += [line];
+  if self.rc_to_file && !self.rc_out.write("{line}\n").ok() {
+    self.rc_to_file = false;
+    self.rc_why = "the tape's file could not be written past line {len(self.rc_lines) - 1}";
+  }
+}
+
+// Whether `key` names a note: a word of letters, digits, `_`, `-` and `.`.
+fn note_name(key: text) -> boolean {
+  if key == "" { return false; }
+  for c in key {
+    ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+    if !ok { return false; }
+  }
+  true
+}
+
+/// A note on the tape: `value`, any text, under the name `key` (a word of letters, digits, `_`,
+/// `-` and `.`) — what a replay needs to start where the recording did.  A name that is no word
+/// is not written, and `rc_why` says so.
+/// Example: @RPL-002
+pub fn note(self: Recorder, key: text, value: text) {
+  if !note_name(key) {
+    self.rc_why = "a note named '{key}': a note's name is one word";
+    return;
+  }
+  put(self, "note {key} {json_string(value).to_json()}");
+}
+
+/// Frame `f` onto the tape: its time and what changed since the frame before.  A frame of
+/// negative time is not written, and `rc_why` says so.
+/// Example: @RPL-001
+pub fn record(self: Recorder, f: const Frame) {
+  if f.fr_dt < 0 {
+    self.rc_why = "frame {self.rc_frames + 1} took {f.fr_dt} µs: a frame's time is never negative";
+    return;
+  }
+  line = "{f.fr_dt}";
+  for k in 0..TAPE_KEYS {
+    now = f.key_down(k);
+    if now != (self.rc_keys[k] ?? false) {
+      line += if now { " +{k}" } else { " -{k}" };
+      self.rc_keys[k] = now;
+    }
+  }
+  if f.fr_px != self.rc_px || f.fr_py != self.rc_py {
+    line += " p {f.fr_px} {f.fr_py}";
+    self.rc_px = f.fr_px;
+    self.rc_py = f.fr_py;
+  }
+  if f.fr_buttons != self.rc_buttons {
+    line += " b {f.fr_buttons}";
+    self.rc_buttons = f.fr_buttons;
+  }
+  if f.fr_wheel != 0 { line += " w {f.fr_wheel}"; }
+  if f.fr_typed != "" { line += " t {json_string(f.fr_typed).to_json()}"; }
+  put(self, line);
+  self.rc_frames += 1;
+  self.rc_elapsed += f.fr_dt as i64;
+}
+
+/// The tape so far, as text: what `player_of` reads, and what `recorder_to`'s file holds.
+/// Example: @RPL-003
+pub fn tape(self: const Recorder) -> text {
+  out = "";
+  for l in self.rc_lines { out += "{l}\n"; }
+  out
+}
+
+/// How many frames are on the tape.
+/// Example: @RPL-001
+pub fn frames(self: const Recorder) -> integer { self.rc_frames }
+
+/// How long the frames on the tape took together, in microseconds.
+/// Example: @RPL-001
+pub fn elapsed(self: const Recorder) -> i64 { self.rc_elapsed }
+
+/// A player: a tape read back, a frame at a time (`next`), `pl_frame` the frame it is at.
+pub struct Player {
+  pl_lines: vector<text>,
+  pl_at: integer,
+  pl_keys: vector<text>,
+  pl_values: vector<text>,
+  pl_frames: integer,
+  pl_played: integer,
+  pl_duration: i64,
+  pl_elapsed: i64,
+  /// The frame played last: the keys down, the pointer and the buttons as the tape had them then,
+  /// with that frame's own time, wheel and typed text.  All released before the first `next`.
+  pub pl_frame: Frame,
+  /// Empty when the tape read; else what is wrong with it and on which line, and nothing plays.
+  pub pl_why: text
+}
+
+// Whether `t` is a whole number, a `-` before it allowed.
+fn is_number(t: text) -> boolean {
+  if t == "" || t == "-" { return false; }
+  first = true;
+  for c in t {
+    if !(c >= '0' && c <= '9') && !(first && c == '-') { return false; }
+    first = false;
+  }
+  true
+}
+
+fn number(t: text) -> integer { t as integer ?? 0 }
+
+// Line `line` of a tape played onto `f`: its time, and what changed.  Empty when it is a frame,
+// else what is wrong with it.  The wheel and the typed text are this frame's alone.
+fn apply(f: Frame, line: text) -> text {
+  rest = line;
+  f.fr_wheel = 0;
+  f.fr_typed = "";
+  at = line.find(" t \"");
+  if at {
+    typed = json_parse(line[at! + 3..]);
+    if kind(typed) != "JString" { return "the typed text is no JSON string"; }
+    f.fr_typed = typed.as_text() ?? "";
+    rest = line[0..at!];
+  }
+  ts: vector<text> = [];
+  for t in rest.split(' ') { if t != "" { ts += [t]; } }
+  if len(ts) == 0 || !is_number(ts[0] ?? "") { return "a frame starts with its time in microseconds"; }
+  dt = number(ts[0] ?? "");
+  if dt < 0 { return "a frame of {dt} µs: a frame's time is never negative"; }
+  f.fr_dt = dt;
+  i = 1;
+  while i < len(ts) {
+    t = ts[i] ?? "";
+    if (t.starts_with("+") || t.starts_with("-")) && is_number(t[1..]) {
+      k = number(t[1..]);
+      if k < 0 || k >= TAPE_KEYS { return "key {k}: a key code is 0 to {TAPE_KEYS - 1}"; }
+      f.fr_keys[k] = t.starts_with("+");
+      i += 1;
+    } else if t == "p" && i + 2 < len(ts) && is_number(ts[i + 1] ?? "") && is_number(ts[i + 2] ?? "") {
+      f.fr_px = number(ts[i + 1] ?? "");
+      f.fr_py = number(ts[i + 2] ?? "");
+      i += 3;
+    } else if (t == "b" || t == "w") && i + 1 < len(ts) && is_number(ts[i + 1] ?? "") {
+      if t == "b" { f.fr_buttons = number(ts[i + 1] ?? ""); } else { f.fr_wheel = number(ts[i + 1] ?? ""); }
+      i += 2;
+    } else {
+      return "'{t}' is no part of a frame";
+    }
+  }
+  ""
+}
+
+// Whether line `l` is one a player passes over: empty, or a comment.
+fn passed_over(l: text) -> boolean { l == "" || l.starts_with("#") }
+
+/// The tape `tape` (as `Recorder::tape` writes it) ready to play.  A tape that does not read
+/// plays nothing, and `pl_why` names the line and what is wrong with it.
+/// Example: @RPL-001
+pub fn player_of(tape: text) -> Player {
+  pl = Player { pl_lines: [], pl_at: 0, pl_keys: [], pl_values: [], pl_frames: 0, pl_played: 0, pl_duration: 0l,
+                pl_elapsed: 0l, pl_frame: frame_new(), pl_why: "" };
+  for l in tape.split('\n') { pl.pl_lines += [l.trim_end()]; }
+  head = false;
+  check = frame_new();
+  for n in 0..len(pl.pl_lines) {
+    l = pl.pl_lines[n] ?? "";
+    if passed_over(l) { continue; }
+    if !head {
+      if !l.starts_with("replay ") || !is_number(l[7..]) {
+        pl.pl_why = "line {n + 1}: no tape — a tape starts with `replay {TAPE_VERSION}`";
+        break;
+      }
+      v = number(l[7..]);
+      if v < 1 || v > TAPE_VERSION {
+        pl.pl_why = "line {n + 1}: a tape of version {v}; this library reads 1 to {TAPE_VERSION}";
+        break;
+      }
+      head = true;
+      continue;
+    }
+    if l.starts_with("note ") {
+      sp = l[5..].find(" ");
+      key = if sp { l[5..5 + sp!] } else { "" };
+      value = if sp { json_parse(l[6 + sp!..]) } else { json_null() };
+      if !note_name(key) || kind(value) != "JString" {
+        pl.pl_why = "line {n + 1}: a note is `note <name> \"<text>\"`";
+        break;
+      }
+      pl.pl_keys += [key];
+      pl.pl_values += [value.as_text() ?? ""];
+      continue;
+    }
+    why = apply(check, l);
+    if why != "" {
+      pl.pl_why = "line {n + 1}: {why}";
+      break;
+    }
+    pl.pl_frames += 1;
+    pl.pl_duration += check.fr_dt as i64;
+  }
+  if pl.pl_why == "" && !head { pl.pl_why = "no tape — it is empty"; }
+  if pl.pl_why != "" {
+    pl.pl_frames = 0;
+    pl.pl_duration = 0l;
+    pl.pl_keys = [];
+    pl.pl_values = [];
+    pl.pl_at = len(pl.pl_lines);
+  }
+  pl
+}
+
+/// The tape in the file at `path`, ready to play: `player_of` its text; `pl_why` says so where
+/// there is no such file.
+/// Example: @RPL-006
+pub fn player_load(path: text) -> Player {
+  raw = file(path).content() ?? "";
+  pl = player_of(raw);
+  if raw == "" { pl.pl_why = "no tape at {path}"; }
+  pl
+}
+
+// The place in `pl_lines` of the next frame's line from `from` on; the number of lines at the end.
+fn frame_line(self: const Player, from: integer) -> integer {
+  n = from;
+  while n < len(self.pl_lines) {
+    l = self.pl_lines[n] ?? "";
+    if !passed_over(l) && !l.starts_with("note ") && !l.starts_with("replay ") { return n; }
+    n += 1;
+  }
+  n
+}
+
+/// The next frame played: `pl_frame` becomes it.  False once the tape is played to its end,
+/// `pl_frame` then staying the last frame.
+/// Example: @RPL-001
+pub fn next(self: Player) -> boolean {
+  n = frame_line(self, self.pl_at);
+  if n >= len(self.pl_lines) {
+    self.pl_at = n;
+    return false;
+  }
+  _ = apply(self.pl_frame, self.pl_lines[n] ?? "");
+  self.pl_at = n + 1;
+  self.pl_played += 1;
+  self.pl_elapsed += self.pl_frame.fr_dt as i64;
+  true
+}
+
+/// Whether frames are left to play.
+/// Example: @RPL-001
+pub fn more(self: const Player) -> boolean { frame_line(self, self.pl_at) < len(self.pl_lines) }
+
+/// The note named `key` on the tape (the last, where it was noted twice), `missing` where there
+/// is none.
+/// Example: @RPL-002
+pub fn note_of(self: const Player, key: text, missing: text = "") -> text {
+  out = missing;
+  for i in 0..len(self.pl_keys) { if (self.pl_keys[i] ?? "") == key { out = self.pl_values[i] ?? missing; } }
+  out
+}
+
+/// How many frames the tape holds.
+/// Example: @RPL-001
+pub fn frames(self: const Player) -> integer { self.pl_frames }
+
+/// How many frames are played.
+/// Example: @RPL-001
+pub fn played(self: const Player) -> integer { self.pl_played }
+
+/// How long the tape's frames took together, in microseconds.
+/// Example: @RPL-001
+pub fn duration(self: const Player) -> i64 { self.pl_duration }
+
+/// How long the frames played so far took, in microseconds: the moment, counted from the tape's
+/// start, at which the last frame played was read.
+/// Example: @RPL-005
+pub fn elapsed(self: const Player) -> i64 { self.pl_elapsed }
+
+/// For a loop that replays at the pace the tape was recorded at: how many microseconds remain
+/// before the next frame is due, `since` microseconds after the replay started — zero or less
+/// when it is due now.  A loop that waits that long before each `next` plays the session at its
+/// own speed; one that does not plays it as fast as it can, the same frames with the same times.
+/// Zero once the tape is played to its end.
+/// Example: @RPL-005
+pub fn due_in(self: const Player, since: i64) -> i64 {
+  n = frame_line(self, self.pl_at);
+  if n >= len(self.pl_lines) { return 0l; }
+  ts = (self.pl_lines[n] ?? "").split(' ');
+  dt = number(ts[0] ?? "0");
+  self.pl_elapsed + (dt as i64) - since
+}

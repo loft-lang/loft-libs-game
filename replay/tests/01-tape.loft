@@ -1,0 +1,151 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// One test per use, each the worked example its functions point at (`// Example: @RPL-0NN`).
+// Every expected value below is written out by hand from the tape format in src/replay.loft,
+// not read back from what the library answered.
+use replay::*;
+
+// Key codes as `graphics` numbers them.
+const K_W = 119;
+const K_A = 97;
+const K_SPACE = 32;
+
+// A frame of `dt` µs with `keys` down and the pointer at (px, py).
+fn frame_of(dt: integer, keys: const vector<integer>, px: integer = -1, py: integer = -1) -> Frame {
+  f = frame_new(dt);
+  for k in keys { f.fr_keys[k] = true; }
+  f.fr_px = px;
+  f.fr_py = py;
+  f
+}
+
+// What a frame holds, as one line to compare: its time, the keys down, the pointer, the buttons,
+// the wheel and the typed text.
+fn seen(f: const Frame) -> text {
+  down = "";
+  for k in 0..TAPE_KEYS { if f.key_down(k) { down += if down == "" { "{k}" } else { "+{k}" }; } }
+  "{f.fr_dt} [{down}] ({f.fr_px},{f.fr_py}) b{f.fr_buttons} w{f.fr_wheel} t'{f.fr_typed}'"
+}
+
+// @RPL-001 — a session recorded frame by frame and played back gives the same frames, in order
+// and with their own times: an action scene's uneven frames come back as they were.
+fn test_frames_come_back_as_they_went_in() {
+  rec = recorder_new();
+  went: vector<text> = [];
+  f1 = frame_of(16667, [K_W], 320, 200);
+  f2 = frame_of(33410, [K_W, K_SPACE], 321, 200);
+  f2.fr_buttons = 1;
+  f3 = frame_of(8001, [K_A], 321, 200);
+  f3.fr_wheel = -2;
+  f4 = frame_of(16650, [], -1, -1);
+  for f in [f1, f2, f3, f4] {
+    rec.record(f);
+    went += [seen(f)];
+  }
+  assert(rec.frames() == 4, "frames recorded: {rec.frames()}");
+  assert(rec.elapsed() == 74728l, "recorded time: {rec.elapsed()}");
+  pl = player_of(rec.tape());
+  assert(pl.pl_why == "", "the tape read: {pl.pl_why}");
+  assert(pl.frames() == 4 && pl.duration() == 74728l, "{pl.frames()} frames, {pl.duration()} µs");
+  came: vector<text> = [];
+  while pl.next() { came += [seen(pl.pl_frame)]; }
+  assert(came == went, "played back {came}, recorded {went}");
+  assert(pl.played() == 4 && !pl.more(), "played {pl.played()}");
+  // the wheel turned in frame 3 alone, and the button let go: frame 4 has neither
+  assert(came[3] == "16650 [] (-1,-1) b0 w0 t''", "frame 4: {came[3]}");
+}
+
+// @RPL-002 — notes say what the session started from, any text; a name that is no word is refused.
+fn test_notes_say_where_it_started() {
+  rec = recorder_new();
+  rec.note("place", "orbury");
+  rec.note("save", "{{\n  \"clock\": 12\n}}\n");
+  rec.note("bad name", "x");
+  assert(rec.rc_why == "a note named 'bad name': a note's name is one word", "why: {rec.rc_why}");
+  rec.note("place", "the first climb");
+  rec.record(frame_new(1000));
+  pl = player_of(rec.tape());
+  assert(pl.pl_why == "", "the tape read: {pl.pl_why}");
+  assert(pl.note_of("place") == "the first climb", "the last note named place: {pl.note_of("place")}");
+  assert(pl.note_of("save") == "{{\n  \"clock\": 12\n}}\n", "a note over lines: {pl.note_of("save")}");
+  assert(pl.note_of("seed", "none") == "none", "a missing note: {pl.note_of("seed", "none")}");
+}
+
+// @RPL-003 — the tape is text a person can read and write: each line the frame's time and what
+// changed since the frame before.
+fn test_the_tape_is_readable_text() {
+  rec = recorder_new();
+  rec.note("seed", "7");
+  rec.record(frame_of(16667, [K_W], 320, 200));
+  rec.record(frame_of(16702, [K_W], 320, 200));
+  f = frame_of(16650, [K_SPACE], 320, 200);
+  f.fr_buttons = 1;
+  f.fr_wheel = -1;
+  f.fr_typed = "a \"b\"";
+  rec.record(f);
+  want = "replay 1\nnote seed \"7\"\n16667 +119 p 320 200\n16702\n16650 +32 -119 b 1 w -1 t \"a \\\"b\\\"\"\n";
+  assert(rec.tape() == want, "the tape:\n{rec.tape()}");
+  // and one written by hand plays as well
+  pl = player_of("replay 1\n# a jump\n20000 +32\n\n20000 -32 p 5 6 t \"é ✓\"\n");
+  assert(pl.pl_why == "", "a hand-written tape: {pl.pl_why}");
+  assert(pl.next() && seen(pl.pl_frame) == "20000 [32] (-1,-1) b0 w0 t''", "first: {seen(pl.pl_frame)}");
+  assert(pl.next() && seen(pl.pl_frame) == "20000 [] (5,6) b0 w0 t'é ✓'", "second: {seen(pl.pl_frame)}");
+  assert(!pl.next(), "a third frame");
+}
+
+// @RPL-004 — a tape that does not read plays nothing and says which line is wrong.
+fn test_a_bad_tape_says_its_line() {
+  cases = [
+    ("", "no tape — it is empty"),
+    ("16667 +119\n", "line 1: no tape — a tape starts with `replay 1`"),
+    ("replay 2\n10 +1\n", "line 1: a tape of version 2; this library reads 1 to 1"),
+    ("replay 1\n10 +1\n10 x 4\n", "line 3: 'x' is no part of a frame"),
+    ("replay 1\n-5 +1\n", "line 2: a frame of -5 µs: a frame's time is never negative"),
+    ("replay 1\n10 +300\n", "line 2: key 300: a key code is 0 to 255"),
+    ("replay 1\n10 p 4\n", "line 2: 'p' is no part of a frame"),
+    ("replay 1\n10 t \"open\n", "line 2: the typed text is no JSON string"),
+    ("replay 1\nnote seed 7\n", "line 2: a note is `note <name> \"<text>\"`")
+  ];
+  for c in cases {
+    pl = player_of(c.0);
+    assert(pl.pl_why == c.1, "{c.0}: said '{pl.pl_why}'");
+    assert(pl.frames() == 0 && !pl.next() && pl.note_of("seed") == "", "{c.0}: played");
+  }
+  // and the recorder refuses a frame of negative time instead of writing an unreadable tape
+  rec = recorder_new();
+  rec.record(frame_new(-1));
+  assert(rec.frames() == 0 && rec.rc_why == "frame 1 took -1 µs: a frame's time is never negative", "why: {rec.rc_why}");
+  assert(player_of(rec.tape()).pl_why == "", "the tape after the refusal");
+}
+
+// @RPL-005 — replayed at the pace it was recorded: the next frame is due once its time has passed.
+fn test_a_replay_keeps_the_recorded_pace() {
+  pl = player_of("replay 1\n16000\n20000 +32\n9000\n");
+  assert(pl.due_in(0l) == 16000l, "the first frame is due after its own time: {pl.due_in(0l)}");
+  assert(pl.due_in(16500l) == -500l, "late: {pl.due_in(16500l)}");
+  assert(pl.next() && pl.elapsed() == 16000l, "after one: {pl.elapsed()}");
+  assert(pl.due_in(16500l) == 19500l, "the second, 36000 µs in: {pl.due_in(16500l)}");
+  assert(pl.next() && pl.next() && pl.elapsed() == 45000l, "after three: {pl.elapsed()}");
+  assert(pl.due_in(50000l) == 0l && !pl.more(), "past the end: {pl.due_in(50000l)}");
+}
+
+// @RPL-006 — a tape written to a file as the frames come: what was written is on disk before
+// the recording ends, and the file plays back as the tape in memory does.
+fn test_a_tape_on_disk_is_written_as_it_goes() {
+  path = "replay-test-06.tape";
+  rec = recorder_to(path);
+  assert(rec.rc_why == "", "opened: {rec.rc_why}");
+  rec.note("place", "the cellar");
+  rec.record(frame_of(16667, [K_W]));
+  rec.record(frame_of(16667, []));
+  assert((file(path).content() ?? "") == "replay 1\nnote place \"the cellar\"\n16667 +119\n16667 -119\n",
+         "on disk while recording: {file(path).content() ?? ""}");
+  rec.record(frame_of(5, [K_A]));
+  assert((file(path).content() ?? "") == rec.tape(), "the file is the tape: {file(path).content() ?? ""}");
+  pl = player_load(path);
+  assert(pl.pl_why == "" && pl.frames() == 3 && pl.note_of("place") == "the cellar", "loaded: {pl.pl_why}");
+  _ = delete(path);
+  gone = player_load(path);
+  assert(gone.pl_why == "no tape at {path}" && !gone.next(), "a missing file: {gone.pl_why}");
+}
