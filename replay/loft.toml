@@ -1,0 +1,17 @@
+[package]
+name    = "replay"
+version = "0.1.0"
+loft    = ">=2026.12.0"
+repository = "loft-libs-game"
+description = "A play session's input on a tape with its timing — keys, pointer, buttons, wheel, typed text — played back frame for frame, so a session replays exactly"
+categories  = ["game"]
+
+api_compatible_with  = "0.1.0"   # oldest own release this is a drop-in for
+data_compatible_with = "0.1.0"   # oldest own release whose stored data (tapes) this reads
+
+[library]
+entry = "src/replay.loft"
+
+# No dependencies: the library reads no device and no clock.  A game hands each frame's input
+# in from whatever it reads (a `graphics` window, `screen`, `input`, a gpu device) and takes
+# each frame out again, so one tape format serves every one of them.

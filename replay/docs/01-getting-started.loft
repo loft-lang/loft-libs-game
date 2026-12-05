@@ -1,0 +1,76 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// @NAME: Getting Started
+// @TITLE: Record a session's input with its timing, and play it back so the simulation repeats exactly.
+//
+// `replay` keeps a play session's input on a tape: each frame's keys, pointer, buttons, wheel
+// and typed text, and how long the frame took.  The game hands each frame in while it is
+// played by hand, and takes each frame out again on replay.  It reads no device and no clock,
+// so the game decides where its input comes from — and on replay, that is the tape.
+use replay::*;
+
+// The keys of this example, as `graphics` numbers them.
+const K_RIGHT = 100;
+const K_JUMP = 32;
+
+// A tiny simulation: a runner that moves right while D is down and jumps on a press of Space,
+// stepped by the frame's own time.  The same input with the same times gives the same run.
+struct Runner { x: float, y: float, vy: float, jumps: integer, was_jump: boolean }
+
+fn step(r: Runner, f: const Frame) {
+  dt = (f.fr_dt as float) / 1000000.0;
+  if f.key_down(K_RIGHT) { r.x += 4.0 * dt; }
+  jump = f.key_down(K_JUMP);
+  if jump && !r.was_jump && r.y == 0.0 {
+    r.vy = 5.0;
+    r.jumps += 1;
+  }
+  r.was_jump = jump;
+  r.y += r.vy * dt;
+  r.vy -= 9.8 * dt;
+  if r.y < 0.0 {
+    r.y = 0.0;
+    r.vy = 0.0;
+  }
+}
+
+fn main() {
+  // ## Recording
+  //
+  // Each frame the game reads its input as it always does, puts it in a `Frame` with the time
+  // the frame took, steps the simulation with it — and hands the same frame to the recorder.
+  // A note says what the session started from.
+  rec = recorder_new();
+  rec.note("level", "the first climb");
+  live = Runner { x: 0.0, y: 0.0, vy: 0.0, jumps: 0, was_jump: false };
+  times = [16667, 16702, 33400, 16650, 8000, 16667, 25000, 16667];
+  for i in 0..len(times) {
+    f = frame_new(times[i] ?? 0);
+    f.fr_keys[K_RIGHT] = i >= 1;
+    f.fr_keys[K_JUMP] = i == 2 || i == 3;
+    step(live, f);
+    rec.record(f);
+  }
+  println("recorded {rec.frames()} frames, {rec.elapsed()} µs");
+
+  // ## Replaying
+  //
+  // On replay the frames come from the tape: the same keys, and the same frame times however
+  // fast this machine runs, so the run ends where the recorded one did.
+  pl = player_of(rec.tape());
+  again = Runner { x: 0.0, y: 0.0, vy: 0.0, jumps: 0, was_jump: false };
+  while pl.next() { step(again, pl.pl_frame); }
+  println("replayed {pl.played()} frames of '{pl.note_of("level")}': x {again.x:.4} y {again.y:.4}, {again.jumps} jump");
+  assert(again.x == live.x && again.y == live.y && again.jumps == 1, "the replay ran as the session did");
+}
+
+// That prints:
+//
+//     recorded 8 frames, 149753 µs
+//     replayed 8 frames of 'the first climb': x 0.5323 y 0.5285, 1 jump
+//
+// ## The tape
+//
+// `rec.tape()` is text: the frame's time, then what changed — `+100` D went down, `+32` Space,
+// `-32` Space let go.  A tape can be saved (`recorder_to(path)` writes it as it goes) and read
+// back with `player_load(path)`; a person can read it, compare two, or write one by hand.
