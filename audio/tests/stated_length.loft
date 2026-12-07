@@ -67,6 +67,7 @@ fn tone() -> vector<u8> {
   read_bytes("tone.ogg") ?? []
 }
 
+// Guards the finding written up in doc/security/2026-11-audio-ogg-frame-overflow.md.
 // The rewrite itself: stating the length the file already states gives back the same bytes,
 // checksum included, so the other cells change only the length.
 fn test_the_rewrite_keeps_a_stated_length() {
@@ -80,6 +81,7 @@ fn test_the_rewrite_keeps_a_stated_length() {
   assert(diff == 0, "the same length rewrites to the same file: {diff} bytes differ");
 }
 
+// Guards the finding written up in doc/security/2026-11-audio-ogg-frame-overflow.md.
 fn test_a_stated_length_within_the_bound_loads() {
   if !audio::has_vorbis() { return; }
   audio::init(22050);
@@ -89,6 +91,7 @@ fn test_a_stated_length_within_the_bound_loads() {
   audio::unload(c);
 }
 
+// Guards the finding written up in doc/security/2026-11-audio-ogg-frame-overflow.md.
 fn test_a_stated_length_past_the_bound_is_no_clip() {
   if !audio::has_vorbis() { return; }
   audio::init(22050);
