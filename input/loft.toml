@@ -1,9 +1,9 @@
 [package]
 name    = "input"
-version = "0.3.3"
-loft    = ">=2026.10.0"
-api_compatible_with  = "0.3.1"   # DECLARED BREAK: graphics' `Canvas`/`Glyph` (0.12) and `Window`
-data_compatible_with = "0.3.2"   # (0.14.1) reshape through the dependency; own API is unchanged.
+version = "0.3.4"
+loft    = ">=2026.12.20261207"
+api_compatible_with  = "0.3.4"   # DECLARED BREAK: graphics 0.15's colours are `u32` (and `Canvas`/`Glyph`
+data_compatible_with = "0.3.4"   # in 0.12, `Window` in 0.14.1) — reshaped through the dependency; own API unchanged.
 repository = "loft-libs-game"
 description = "Game input for loft — action/axis bindings resolved to per-tick input state."
 categories  = ["game"]
@@ -17,4 +17,4 @@ entry = "src/input.loft"
 shim = "c/keys.c"
 
 [dependencies]
-graphics = ">=0.14.6"
+graphics = ">=0.15.0"
