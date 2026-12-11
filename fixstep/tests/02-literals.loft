@@ -6,11 +6,13 @@
 // an omitted `total` is an unarmed timer, an omitted rate runs unscaled.  So every field is `pub`.
 use fixstep::*;
 
+#test
 fn test_a_defaulted_timer_is_unarmed() {
   t = Timer { };
   assert(!timer_running(t), "a defaulted timer is not running");
 }
 
+#test
 fn test_a_clock_from_a_partial_literal_runs_unscaled() {
   c = TickClock { step: 10 };
   assert(clock_advance(c, 35) == 3, "35 units buy 3 steps of 10, got a different count");

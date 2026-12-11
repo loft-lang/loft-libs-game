@@ -67,6 +67,7 @@ fn platformer_state() -> input::InputState {
 // it — not the query.  Ask as many times as you like; tick twice in one
 // frame and the press is gone, with nothing anywhere reporting it.
 // @INP-001 — the edge lives between two ticks, so tick once per frame
+#test
 fn test_a_frame_loop_ticks_once() {
   fl_s = platformer_state();
 
@@ -114,6 +115,7 @@ fn test_a_frame_loop_ticks_once() {
 // exactly what a centred one answers.  So a misspelt binding is not an
 // error, it is a control that never works, for the life of the build.
 // @INP-002 — every failure answers what success answers
+#test
 fn test_a_misspelt_name_is_silent() {
   sn_s = platformer_state();
   sn_s.input_tick_from_state(keys_down([KEY_SPACE]), 0.0, 0.0, 0, 0);
@@ -160,6 +162,7 @@ fn has_action(ha_s: const input::InputState, ha_name: text) -> boolean {
 // its `just_pressed` then MISSES the right button entirely, because the
 // mask was already non-zero.  Pass one constant per call.
 // @INP-003 — a combined button mask means "either", and hides an edge
+#test
 fn test_one_button_constant_per_call() {
   mb_s = platformer_state();
 
@@ -199,6 +202,7 @@ fn test_one_button_constant_per_call() {
 // onto an already-held key reads pressed at once, and fires a
 // `just_pressed` edge the player never made for it.
 // @INP-004 — a rebind inherits the keys already held, edges included
+#test
 fn test_a_remap_inherits_the_held_keys() {
   rb_s = platformer_state();
 
