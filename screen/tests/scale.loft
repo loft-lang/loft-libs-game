@@ -12,6 +12,7 @@ const B = 31;
 const W = 65535;
 
 // @SCR-001 — open an off-screen scaled buffer, show a 2x2 RGB565 frame, and read back its 3x3 blocks.
+#test
 fn test_scaled_frame_and_bounds() {
   assert(screen::open(2, 2, 3, "test", true), "off-screen opens anywhere");
   assert(screen::width() == 6 && screen::height() == 6, "6x6");
@@ -30,6 +31,7 @@ fn test_scaled_frame_and_bounds() {
 
 // A frame smaller than the screen is centred, the rest black: a 1x1 frame at scale 2 shown on
 // a screen opened for 2x2 frames (4x4) covers (1, 1) .. (2, 2).
+#test
 fn test_a_smaller_frame_is_centred() {
   assert(screen::open(2, 2, 2, "test", true), "opens");
   one: vector<i32> = [W as i32];
@@ -40,6 +42,7 @@ fn test_a_smaller_frame_is_centred() {
 }
 
 // A frame with fewer values than its size shows nothing, and a closed screen shows nothing.
+#test
 fn test_a_short_frame_shows_nothing() {
   assert(screen::open(2, 2, 1, "test", true), "opens");
   short: vector<i32> = [R as i32];

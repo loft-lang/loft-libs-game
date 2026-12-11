@@ -11,6 +11,7 @@ fn display() -> boolean {
   (env_variable("DISPLAY") ?? "") != "" || (env_variable("GRAPHICS_TEST_WINDOW") ?? "") == "1"
 }
 
+#test
 fn test_input_tick_reads_the_window_and_sums_the_wheel() {
   wo = open_window(64, 48, "input-tick");
   if !display() { return; }

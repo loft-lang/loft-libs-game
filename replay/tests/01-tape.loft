@@ -30,6 +30,7 @@ fn seen(f: const Frame) -> text {
 
 // @RPL-001 — a session recorded frame by frame and played back gives the same frames, in order
 // and with their own times: an action scene's uneven frames come back as they were.
+#test
 fn test_frames_come_back_as_they_went_in() {
   rec = recorder_new();
   went: vector<text> = [];
@@ -57,6 +58,7 @@ fn test_frames_come_back_as_they_went_in() {
 }
 
 // @RPL-002 — notes say what the session started from, any text; a name that is no word is refused.
+#test
 fn test_notes_say_where_it_started() {
   rec = recorder_new();
   rec.note("place", "orbury");
@@ -74,6 +76,7 @@ fn test_notes_say_where_it_started() {
 
 // @RPL-003 — the tape is text a person can read and write: each line the frame's time and what
 // changed since the frame before.
+#test
 fn test_the_tape_is_readable_text() {
   rec = recorder_new();
   rec.note("seed", "7");
@@ -95,6 +98,7 @@ fn test_the_tape_is_readable_text() {
 }
 
 // @RPL-004 — a tape that does not read plays nothing and says which line is wrong.
+#test
 fn test_a_bad_tape_says_its_line() {
   cases = [
     ("", "no tape — it is empty"),
@@ -120,6 +124,7 @@ fn test_a_bad_tape_says_its_line() {
 }
 
 // @RPL-005 — replayed at the pace it was recorded: the next frame is due once its time has passed.
+#test
 fn test_a_replay_keeps_the_recorded_pace() {
   pl = player_of("replay 1\n16000\n20000 +32\n9000\n");
   assert(pl.due_in(0l) == 16000l, "the first frame is due after its own time: {pl.due_in(0l)}");
@@ -132,6 +137,7 @@ fn test_a_replay_keeps_the_recorded_pace() {
 
 // @RPL-006 — a tape written to a file as the frames come: what was written is on disk before
 // the recording ends, and the file plays back as the tape in memory does.
+#test
 fn test_a_tape_on_disk_is_written_as_it_goes() {
   path = "replay-test-06.tape";
   rec = recorder_to(path);

@@ -18,6 +18,7 @@ fn a_mixer() -> audio_bus::Mixer {
   m
 }
 
+#test
 fn test_a_gain_is_the_product_of_the_chain() {
   m = a_mixer();
   assert(audio_bus::gain(m, audio_bus::MASTER) == 1.0, "the master is its own level");
@@ -28,6 +29,7 @@ fn test_a_gain_is_the_product_of_the_chain() {
   assert(audio_bus::volume(m, "steps") == 0.5, "…without touching the bus's OWN level");
 }
 
+#test
 fn test_a_bus_nobody_declared_is_silence() {
   m = a_mixer();
   assert(audio_bus::gain(m, "voices") == 0.0,
@@ -37,6 +39,7 @@ fn test_a_bus_nobody_declared_is_silence() {
   assert(!audio_bus::add(m, "reverb", "nowhere", 1.0), "nor is a bus hung off nothing");
 }
 
+#test
 fn test_a_voice_is_its_own_level_times_its_bus() {
   m = a_mixer();
   assert(audio_bus::attach(m, 7, "steps", 0.5), "a handle a caller already has");
@@ -48,6 +51,7 @@ fn test_a_voice_is_its_own_level_times_its_bus() {
 }
 
 // @BUS-001 — ducking and lifting a thousand times restores the exact level without drift.
+#test
 fn test_a_duck_restores_exactly() {
   // The one thing this package exists to get right.  0.35 is chosen because
   // dividing the gain back out is EXACTLY where the drift would be visible:
@@ -65,6 +69,7 @@ fn test_a_duck_restores_exactly() {
   assert(!audio_bus::ducked(m, "music"), "and nothing is ducking it");
 }
 
+#test
 fn test_a_duck_inside_a_duck_comes_home_to_the_original() {
   m = a_mixer();
   _ = audio_bus::set_volume(m, "music", 0.9);
@@ -77,6 +82,7 @@ fn test_a_duck_inside_a_duck_comes_home_to_the_original() {
   assert(!audio_bus::unduck(m, "music"), "a second lift finds nothing to lift");
 }
 
+#test
 fn test_ducking_a_parent_moves_the_children() {
   m = a_mixer();
   _ = audio_bus::attach(m, 11, "steps", 1.0);
@@ -87,6 +93,7 @@ fn test_ducking_a_parent_moves_the_children() {
   assert(audio_bus::level(m, 11) == 0.4, "and lifting it puts the voice back exactly");
 }
 
+#test
 fn test_a_negative_level_is_silence_not_an_inversion() {
   m = a_mixer();
   _ = audio_bus::set_volume(m, "music", -1.0);
@@ -95,6 +102,7 @@ fn test_a_negative_level_is_silence_not_an_inversion() {
   assert(audio_bus::volume(m, "sfx") == 0.0, "…and a duck is no different");
 }
 
+#test
 fn test_stopping_a_bus_takes_its_children_with_it() {
   m = a_mixer();
   _ = audio_bus::attach(m, 1, "music", 1.0);
@@ -109,6 +117,7 @@ fn test_stopping_a_bus_takes_its_children_with_it() {
   assert(audio_bus::stop_all(m) == 0, "stopping nothing is not an error");
 }
 
+#test
 fn test_detaching_leaves_the_sound_alone() {
   m = a_mixer();
   _ = audio_bus::attach(m, 5, "music", 1.0);
@@ -117,6 +126,7 @@ fn test_detaching_leaves_the_sound_alone() {
   assert(audio_bus::stop_bus(m, audio_bus::MASTER) == 0, "so a stop no longer reaches it");
 }
 
+#test
 fn test_stopping_and_panning_one_voice() {
   m = a_mixer();
   _ = audio_bus::attach(m, 4, "music", 1.0);
@@ -128,6 +138,7 @@ fn test_stopping_and_panning_one_voice() {
   assert(audio_bus::stop_all(m) == 0, "and it is not counted again");
 }
 
+#test
 fn test_a_cycle_answers_silence_rather_than_hanging() {
   // A caller can build one, so the answer has to be a number.
   m = audio_bus::mixer();
@@ -138,6 +149,7 @@ fn test_a_cycle_answers_silence_rather_than_hanging() {
   assert(!audio_bus::under(m, "a", audio_bus::MASTER), "and reaches no ancestor");
 }
 
+#test
 fn test_playing_without_a_device_attaches_nothing() {
   // When `audio::load` answers null (here, a missing file, so `clip` is 0), `play`
   // starts no voice and answers -1.  A sound that never started leaves no voice
@@ -168,6 +180,7 @@ fn half_clip() -> integer {
 }
 
 // music 0.5 under master 1.0: 0.5 * 0.5 = 0.25 -> 8191.75 -> 8192.
+#test
 fn test_heard_through_the_bus() {
   c = half_clip();
   m = a_mixer();
@@ -178,6 +191,7 @@ fn test_heard_through_the_bus() {
 
 // steps 0.5 under sfx 0.8 under master: 0.5 * 0.8 * 0.5 (the clip) = 0.2 -> 6553.4 -> 6553;
 // master to 0.5 halves it: 0.1 -> 3276.7 -> 3277.
+#test
 fn test_heard_through_two_buses_and_master() {
   c = half_clip();
   m = a_mixer();
@@ -188,6 +202,7 @@ fn test_heard_through_two_buses_and_master() {
 }
 
 // A duck to 0.1 on music: 0.1 * 0.5 = 0.05 -> 1638.35 -> 1638; lifted, exactly 8192 again.
+#test
 fn test_a_lifted_duck_is_heard_exactly() {
   c = half_clip();
   m = a_mixer();
@@ -199,6 +214,7 @@ fn test_a_lifted_duck_is_heard_exactly() {
 }
 
 // stop_bus silences what is under it and nothing else: sfx stops, music plays on.
+#test
 fn test_stop_bus_is_heard() {
   c = half_clip();
   m = a_mixer();

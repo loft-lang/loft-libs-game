@@ -41,6 +41,7 @@ fn main() {
   assert(s.is_action_just_released("up"), "and is released on the next");
 }
 
+#test
 fn test_plain_keys() {
   assert(keys_of([119 as u8, 97 as u8]) == "97,119,", "w and a: {keys_of([119 as u8, 97 as u8])}");
   assert(keys_of([13 as u8]) == "13,", "Enter (CR)");
@@ -51,6 +52,7 @@ fn test_plain_keys() {
   assert(keys_of([23 as u8]) == "119,133,", "Ctrl-W is Ctrl + w");
 }
 
+#test
 fn test_arrows_and_sequences() {
   assert(keys_of([27 as u8, 91 as u8, 65 as u8]) == "128,", "ESC [ A is Up");
   assert(keys_of([27 as u8, 79 as u8, 66 as u8]) == "129,", "ESC O B is Down");
@@ -65,6 +67,7 @@ fn test_arrows_and_sequences() {
   assert(keys_of([27 as u8, 91 as u8]) == "", "a sequence cut off by the read is dropped");
 }
 
+#test
 fn test_bindings_read_the_device() {
   s = state();
   input::device_feed([27 as u8, 91 as u8, 68 as u8]);

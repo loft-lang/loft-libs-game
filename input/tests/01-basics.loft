@@ -41,6 +41,7 @@ fn make_state() -> input::InputState {
   input::input_new(b)
 }
 
+#test
 fn test_pressed_and_edges() {
   s = make_state();
 
@@ -71,6 +72,7 @@ fn test_pressed_and_edges() {
   assert(!s.is_action_just_pressed("nope"), "unknown action !just_pressed");
 }
 
+#test
 fn test_axis_pair() {
   s = make_state();
 
@@ -94,6 +96,7 @@ fn test_axis_pair() {
   assert(s.get_axis("vertical") == 0.0, "unknown axis=0");
 }
 
+#test
 fn test_mouse() {
   s = make_state();
 
@@ -123,6 +126,7 @@ fn test_mouse() {
   assert(s.mouse_button_just_released(input::MB_RIGHT), "right just released");
 }
 
+#test
 fn test_multi_key_action() {
   // Action bound to MULTIPLE keys — pressing either fires it.
   b = input::Bindings{
@@ -145,6 +149,7 @@ fn test_multi_key_action() {
   assert(s.is_action_just_pressed("fire"), "fire edge via SPACE");
 }
 
+#test
 fn test_rebind() {
   s = make_state();
 
