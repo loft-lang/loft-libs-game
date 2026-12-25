@@ -60,6 +60,8 @@ s = "{d1:date}";   // 2026-07-08   ·  "{d1:iso}" · "{d1:time}" · "{d1}" · "{
 - **Construct / parse**: `from_ymd`, `from_millis`, `parse`, `today`.
 - **Field extraction (UTC)**: `year`, `month`, `day`, `hour`, `minute`,
   `second`, `weekday` (0=Mon..6=Sun), `iso_year`, `iso_week`.
+- **Combine**: `at_time(day, h, m, s)`, and `combine(day, "HH:MM")` — null when the
+  text is not shaped like a time.
 - **Step**: `add_days`, `add_weeks`, `add_seconds`.
 - **Difference**: `days_between`, `seconds_between`.
 - **Boundaries**: `start_of_day`, `start_of_week` (Monday).

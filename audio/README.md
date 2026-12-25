@@ -53,8 +53,8 @@ on every target.
 
 | target | state |
 |---|---|
-| interpreter, `--native` | ✓ render suite, and the output played through miniaudio's null device |
-| C backend (`--native-c`) | ✓ both suites match the interpreter on x86-64, 32-bit x86 and 32-bit RISC-V (under qemu) |
+| interpreter | ✓ render suite, and the output played through miniaudio's null device |
+| `--native` (the C backend) | ✓ both suites match the interpreter on x86-64, 32-bit x86 and 32-bit RISC-V (under qemu) |
 | Tanmatsu (ESP-IDF) | the I2S output task, type-checked against the board's BSP headers; not yet run on the device |
 | `--html` | the page plays the mix through Web Audio, which pulls it between the program's frames; a browser starts sound only after a key or a click, and the page resumes it then; WAV and OGG Vorbis clips load (`has_vorbis()` is `true`) |
 | `--native-wasm` | the engine builds for wasm32 (WAV and OGG Vorbis clips load, `has_vorbis()` is `true`, and `render` mixes them) with no audio output (`start()` is `false`) |
